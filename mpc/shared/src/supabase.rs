@@ -22,10 +22,12 @@ pub enum StateFileAction {
     Done(Vec<u8>),
 }
 
-#[derive(thiserror::Error, Debug, Clone)]
+#[derive(thiserror::Error, Debug)]
 pub enum Error {
     #[error("couldn't find expected header: {0}")]
     HeaderNotFound(String),
+    #[error("state file io error: {0}")]
+    StateFileIo(#[from] std::io::Error),
     #[error("current contributor not found.")]
     ContributorNotFound,
     #[error("current payload not found.")]
@@ -199,7 +201,7 @@ impl SupabaseMPCApi {
             )]))
             .build()?;
         let state_path = payload_output;
-        let action = match get_state_file(state_path).await {
+        let action = match get_state_file(state_path).await? {
             content if content.len() < CONTRIBUTION_SIZE => {
                 StateFileAction::Download(content.len())
             }
@@ -256,9 +258,9 @@ impl SupabaseMPCApi {
     }
 }
 
-async fn get_state_file(path: &str) -> Vec<u8> {
-    if !tokio::fs::try_exists(path).await.unwrap() {
-        tokio::fs::write(path, []).await.unwrap();
+async fn get_state_file(path: &str) -> Result<Vec<u8>, std::io::Error> {
+    if !tokio::fs::try_exists(path).await? {
+        tokio::fs::write(path, []).await?;
     }
-    tokio::fs::read(path).await.unwrap()
+    tokio::fs::read(path).await
 }
